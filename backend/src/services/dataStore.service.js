@@ -7,9 +7,37 @@ const {
   getStrategyGuide,
 } = require("./aiReason.service");
 
-const DATA_PATH = process.env.DATA_PATH
-  ? path.resolve(process.env.DATA_PATH)
-  : path.resolve(__dirname, "../../../data_analysis/data/processed/cafe_area_features.csv");
+const BACKEND_ROOT = path.resolve(__dirname, "../..");
+const DEFAULT_DATA_PATH = path.resolve(
+  BACKEND_ROOT,
+  "../data_analysis/data/processed/area_features.csv"
+);
+const FALLBACK_DATA_PATH = path.resolve(
+  BACKEND_ROOT,
+  "../data_analysis/data/processed/cafe_area_features.csv"
+);
+
+function resolveProjectPath(filePath) {
+  if (!filePath) {
+    return null;
+  }
+  return path.isAbsolute(filePath) ? filePath : path.resolve(BACKEND_ROOT, filePath);
+}
+
+function resolveDataPath() {
+  const configuredPath = resolveProjectPath(process.env.DATA_PATH);
+  if (
+    configuredPath &&
+    path.basename(configuredPath) === "cafe_area_features.csv" &&
+    fs.existsSync(DEFAULT_DATA_PATH)
+  ) {
+    return DEFAULT_DATA_PATH;
+  }
+  const candidates = [configuredPath, DEFAULT_DATA_PATH, FALLBACK_DATA_PATH].filter(Boolean);
+  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
+}
+
+const DATA_PATH = resolveDataPath();
 
 const DEFAULT_INDUSTRY = "커피-음료";
 const DEFAULT_TARGET_AGES = ["20", "30"];
@@ -159,6 +187,10 @@ function getAreaSource(sourceAreas) {
   }
 
   return sourceAreas.map(normalizeAreaRow);
+}
+
+function getStaticAreaRows() {
+  return areas;
 }
 
 function getTimeOption(input = "evening") {
@@ -560,7 +592,8 @@ function getRecommendations(query = {}) {
   const maxItems = Math.min(Math.max(Number.parseInt(query.limit, 10) || 10, 1), 50);
   const minQualityScore = parseMinQualityScore(query.minQualityScore);
   const allowLowConfidenceTop = String(query.allowLowConfidenceTop).toLowerCase() === "true";
-  const scoredItems = prepared.enriched
+  const stableOnly = String(query.stableOnly).toLowerCase() === "true";
+  const rankedItems = prepared.enriched
     .map((area) => {
       const scored = scoreArea(area, prepared.ranges, prepared.stats);
       const item = toRecommendation(area, 0, scored, prepared.timeOption, prepared.stats);
@@ -577,6 +610,9 @@ function getRecommendations(query = {}) {
       }
       return b.score - a.score;
     });
+  const scoredItems = stableOnly
+    ? rankedItems.filter((item) => !item.reviewRequired)
+    : rankedItems;
 
   const items = scoredItems
     .slice(0, maxItems)
@@ -594,10 +630,12 @@ function getRecommendations(query = {}) {
       weights: SCORE_WEIGHTS,
       useAdjustedScore: prepared.useAdjustedScore,
       minQualityScore,
+      stableOnly,
       rankingPolicy: allowLowConfidenceTop
         ? "점수순 정렬"
         : `신뢰도 ${minQualityScore}점 이상 우선 정렬`,
-      reviewCandidateCount: scoredItems.filter((item) => item.reviewRequired).length,
+      reviewCandidateCount: rankedItems.filter((item) => item.reviewRequired).length,
+      excludedCandidateCount: rankedItems.length - scoredItems.length,
     },
     category: prepared.category,
     items,
@@ -818,6 +856,7 @@ module.exports = {
   getMeta,
   getRecommendations,
   getRecommendationsWithAi,
+  getStaticAreaRows,
   getTimeOption,
   parseTargetAges,
   searchAreas,

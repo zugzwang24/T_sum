@@ -67,8 +67,18 @@ export default function Recommendations() {
       .map((age) => age.trim())
       .filter(Boolean)
   );
-  const [useAdjustedScore, setUseAdjustedScore] = useState(true);
-  const [stableOnly, setStableOnly] = useState(true);
+  const [useAdjustedScore, setUseAdjustedScore] = useState(
+    searchParams.get("useAdjustedScore") !== "false"
+  );
+  const [stableOnly, setStableOnly] = useState(() => {
+    const stableOnlyParam = searchParams.get("stableOnly");
+    if (stableOnlyParam !== null) {
+      return stableOnlyParam === "true";
+    }
+
+    const minQualityScoreParam = searchParams.get("minQualityScore");
+    return minQualityScoreParam === null || Number(minQualityScoreParam) >= 60;
+  });
   const [data, setData] = useState<RecommendationResponse | null>(null);
   const [selectedAreaCode, setSelectedAreaCode] = useState<string | null>(null);
   const [compareCodes, setCompareCodes] = useState<string[]>(() => readCompareCodes());
@@ -88,6 +98,7 @@ export default function Recommendations() {
         category: selectedCategory,
         targetAges: selectedAges,
         useAdjustedScore,
+        stableOnly,
         minQualityScore,
       }),
     [selectedCategory, selectedTime, selectedAges, useAdjustedScore, minQualityScore]
@@ -142,6 +153,8 @@ export default function Recommendations() {
     if (!isAuthenticated) {
       setSavedAreaFeatureIds([]);
       setComparisonAreaFeatureIds([]);
+      setCompareCodes([]);
+      writeCompareCodes([]);
       return;
     }
 
@@ -159,6 +172,11 @@ export default function Recommendations() {
           .map((item) => item.areaFeatureId)
           .filter(Boolean)
       );
+      const primaryComparisonCodes = (comparisonResult.items[0]?.items || [])
+        .slice(0, 2)
+        .map((item) => item.areaCode);
+      setCompareCodes(primaryComparisonCodes);
+      writeCompareCodes(primaryComparisonCodes);
     } catch {
       setActionStatus("error");
       setActionMessage("저장함 정보를 불러오지 못했습니다.");
@@ -243,6 +261,7 @@ export default function Recommendations() {
         time: selectedTime,
         targetAges: selectedAges,
         useAdjustedScore,
+        stableOnly,
         minQualityScore,
         limit: 10,
       });

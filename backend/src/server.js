@@ -15,7 +15,6 @@ function logAiConfig() {
       `provider=${provider}`,
       `model=${model}`,
       `apiKeyConfigured=${Boolean(apiKey)}`,
-      `apiKeyPrefix=${apiKey ? apiKey.slice(0, 8) : ""}`,
     ].join("\n")
   );
 }

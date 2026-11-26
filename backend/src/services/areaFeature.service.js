@@ -1,4 +1,6 @@
 const prisma = require("./prisma.service");
+const { getStaticAreaRows } = require("./dataStore.service");
+const { isDatabaseUnavailable } = require("./database.service");
 
 const DEFAULT_CATEGORY_CODE = "COFFEE_BEVERAGE";
 const MULTI_CATEGORY_DATASET_CODE = "SEOUL_MULTI_CATEGORY_AREA_FEATURES_2025";
@@ -107,24 +109,46 @@ function toAreaRow(areaFeature) {
   };
 }
 
-async function listAvailableCategories() {
-  const categories = await prisma.businessCategory.findMany({
-    where: {
-      areaFeatures: {
-        some: {},
-      },
-    },
-    select: {
-      code: true,
-      name: true,
-      label: true,
-    },
-    orderBy: {
-      code: "asc",
-    },
-  });
+function getFallbackCategories() {
+  return dedupeCategories(
+    getStaticAreaRows().map((row) => ({
+      code: row["업종_코드"],
+      name: row["업종명"],
+      label: row["업종_라벨"],
+    }))
+  );
+}
 
-  return dedupeCategories(categories);
+function getFallbackAreaRows(categoryCode) {
+  const lookupCodes = getLookupCategoryCodes(normalizeCategoryCode(categoryCode));
+  return getStaticAreaRows().filter((row) => lookupCodes.includes(String(row["업종_코드"])));
+}
+
+async function listAvailableCategories() {
+  try {
+    const categories = await prisma.businessCategory.findMany({
+      where: {
+        areaFeatures: {
+          some: {},
+        },
+      },
+      select: {
+        code: true,
+        name: true,
+        label: true,
+      },
+      orderBy: {
+        code: "asc",
+      },
+    });
+
+    return dedupeCategories(categories);
+  } catch (error) {
+    if (!isDatabaseUnavailable(error)) {
+      throw error;
+    }
+    return getFallbackCategories();
+  }
 }
 
 async function resolveCategory(input) {
@@ -175,41 +199,48 @@ async function getAreaFeatureRows({ categoryCode = DEFAULT_CATEGORY_CODE } = {})
       },
     });
 
-  const areaFeatures = await prisma.areaFeature.findMany({
-    where: {
-      ...baseWhere,
-      dataset: {
-        code: MULTI_CATEGORY_DATASET_CODE,
-      },
-    },
-    include: {
-      district: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
+  try {
+    const areaFeatures = await prisma.areaFeature.findMany({
+      where: {
+        ...baseWhere,
+        dataset: {
+          code: MULTI_CATEGORY_DATASET_CODE,
         },
       },
-      businessCategory: {
-        select: {
-          code: true,
-          name: true,
-          label: true,
+      include: {
+        district: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+          },
+        },
+        businessCategory: {
+          select: {
+            code: true,
+            name: true,
+            label: true,
+          },
         },
       },
-    },
-    orderBy: {
-      district: {
-        code: "asc",
+      orderBy: {
+        district: {
+          code: "asc",
+        },
       },
-    },
-  });
+    });
 
-  if (areaFeatures.length > 0) {
-    return areaFeatures.map(toAreaRow);
+    if (areaFeatures.length > 0) {
+      return areaFeatures.map(toAreaRow);
+    }
+
+    return (await findRows(baseWhere)).map(toAreaRow);
+  } catch (error) {
+    if (!isDatabaseUnavailable(error)) {
+      throw error;
+    }
+    return getFallbackAreaRows(categoryCode);
   }
-
-  return (await findRows(baseWhere)).map(toAreaRow);
 }
 
 async function findAreaFeature({ areaFeatureId, areaCode }) {

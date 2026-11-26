@@ -17,9 +17,25 @@ function getDefaultApiBaseUrl() {
   return "https://t-sum.onrender.com/api";
 }
 
-export const API_BASE_URL = (
+function normalizeApiBaseUrl(value: string) {
+  const normalized = value.trim().replace(/\/+$/, "");
+
+  // 배포 환경변수에 백엔드 origin만 입력해도 실제 API 경로로 연결되게 한다.
+  // /api 외의 명시적인 경로를 사용하는 경우에는 해당 경로를 그대로 존중한다.
+  try {
+    const url = new URL(normalized);
+    if (!url.pathname || url.pathname === "/") {
+      url.pathname = "/api";
+    }
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return normalized === "" || normalized === "/" ? "/api" : normalized;
+  }
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(
   import.meta.env.VITE_API_BASE_URL || getDefaultApiBaseUrl()
-).replace(/\/$/, "");
+);
 
 const AUTH_TOKEN_KEY = "goldenCafe.authToken";
 
@@ -103,7 +119,9 @@ export type RecommendationResponse = {
     weights: Record<string, number>;
     minQualityScore: number;
     useAdjustedScore: boolean;
+    stableOnly?: boolean;
     reviewCandidateCount: number;
+    excludedCandidateCount?: number;
     category?: BusinessCategory | null;
   };
   category?: BusinessCategory | null;
@@ -312,6 +330,9 @@ async function fetchJson<T>(
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("API 응답 시간이 초과되었습니다.");
     }
+    if (error instanceof TypeError) {
+      throw new Error(`API 서버에 연결할 수 없습니다. 연결 주소를 확인해주세요. (${API_BASE_URL})`);
+    }
     throw error;
   } finally {
     window.clearTimeout(timeout);
@@ -323,6 +344,7 @@ export function getRecommendations(params: {
   time: TimeValue;
   targetAges: string[];
   useAdjustedScore: boolean;
+  stableOnly?: boolean;
   minQualityScore: number;
   limit?: number;
 }) {
@@ -332,6 +354,7 @@ export function getRecommendations(params: {
       time: params.time,
       targetAges: params.targetAges,
       useAdjustedScore: params.useAdjustedScore,
+      stableOnly: params.stableOnly,
       minQualityScore: params.minQualityScore,
       limit: params.limit ?? 10,
     })}`

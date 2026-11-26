@@ -1,4 +1,6 @@
-const { getRecommendations } = require("../backend/src/dataStore");
+const {
+  getRecommendations,
+} = require("../backend/src/services/dataStore.service");
 
 const TIMES = ["morning", "lunch", "afternoon", "evening", "night"];
 

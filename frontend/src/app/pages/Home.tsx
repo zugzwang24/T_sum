@@ -1,32 +1,71 @@
 import { Link } from "react-router";
 import { ArrowRight, CheckCircle2, ChevronRight, MapPin, BarChart3, Clock, ShieldCheck, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ImageWithFallback } from "../components/figma/ImageWithFallback";
 import heroImg from "../../imports/image.png";
+import {
+  buildQuery,
+  DEFAULT_CATEGORY_CODE,
+  getMeta,
+  type BusinessCategory,
+  type TimeValue,
+} from "../lib/api";
+import { AGE_OPTIONS, TIME_OPTIONS } from "../lib/options";
 
-const CATEGORY_OPTIONS = [
-  { code: "COFFEE_BEVERAGE", label: "커피-음료" },
-  { code: "KOREAN_FOOD", label: "한식" },
-  { code: "CHICKEN", label: "치킨" },
-  { code: "BAKERY", label: "제과점" },
-  { code: "CONVENIENCE_STORE", label: "편의점" },
+const FALLBACK_CATEGORY_OPTIONS: BusinessCategory[] = [
+  { code: DEFAULT_CATEGORY_CODE, name: "커피-음료", label: "커피-음료" },
+  { code: "CS100001", name: "한식음식점", label: "한식" },
+  { code: "CS100007", name: "치킨전문점", label: "치킨" },
+  { code: "CS100005", name: "제과점", label: "제과점" },
+  { code: "CS300002", name: "편의점", label: "편의점" },
 ];
 
 export default function Home() {
-  const [selectedCategory, setSelectedCategory] = useState(CATEGORY_OPTIONS[0]);
-  const [selectedTimes, setSelectedTimes] = useState<string[]>(["점심 11~14"]);
-  const [selectedAges, setSelectedAges] = useState<string[]>(["20대", "30대"]);
+  const [categories, setCategories] = useState<BusinessCategory[]>(FALLBACK_CATEGORY_OPTIONS);
+  const [selectedCategory, setSelectedCategory] = useState(DEFAULT_CATEGORY_CODE);
+  const [selectedTime, setSelectedTime] = useState<TimeValue>("lunch");
+  const [selectedAges, setSelectedAges] = useState<string[]>(["20", "30"]);
+  const [useAdjustedScore, setUseAdjustedScore] = useState(true);
+  const [stableOnly, setStableOnly] = useState(true);
 
-  const toggleTime = (time: string) => {
-    setSelectedTimes(prev => prev.includes(time) ? prev.filter(t => t !== time) : [...prev, time]);
-  };
+  useEffect(() => {
+    let active = true;
+
+    getMeta()
+      .then((meta) => {
+        if (active && meta.categories?.length) {
+          setCategories(meta.categories);
+        }
+      })
+      .catch(() => {
+        // API 연결 전에도 홈 선택 UI는 fallback 목록으로 계속 사용할 수 있다.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleAge = (age: string) => {
-    setSelectedAges(prev => prev.includes(age) ? prev.filter(a => a !== age) : [...prev, age]);
+    setSelectedAges((current) => {
+      if (!current.includes(age)) {
+        return [...current, age].sort((a, b) => Number(a) - Number(b));
+      }
+
+      const next = current.filter((item) => item !== age);
+      return next.length > 0 ? next : current;
+    });
   };
 
-  const recommendationPath = `/recommendations?category=${selectedCategory.code}`;
+  const recommendationPath = `/recommendations?${buildQuery({
+    category: selectedCategory,
+    time: selectedTime,
+    targetAges: selectedAges,
+    useAdjustedScore,
+    stableOnly,
+    minQualityScore: stableOnly ? 60 : 0,
+  })}`;
 
   return (
     <div className="w-full">
@@ -129,13 +168,13 @@ export default function Home() {
                 분석 업종
               </h3>
               <div className="flex flex-wrap gap-3">
-                {CATEGORY_OPTIONS.map((category) => (
+                {categories.map((category) => (
                   <button
                     key={category.code}
                     type="button"
-                    onClick={() => setSelectedCategory(category)}
+                    onClick={() => setSelectedCategory(category.code)}
                     className={`px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${
-                      selectedCategory.code === category.code
+                      selectedCategory === category.code
                         ? "bg-[#173F35] text-white shadow-md transform scale-105"
                         : "bg-[#F7F6F1] text-[#6B726D] hover:bg-[#EAE8E1]"
                     }`}
@@ -153,17 +192,18 @@ export default function Home() {
                 주요 운영 시간대
               </h3>
               <div className="flex flex-wrap gap-3">
-                {["새벽 00~06", "오전 06~11", "점심 11~14", "오후 14~17", "저녁 17~21", "심야 21~24"].map((time) => (
+                {TIME_OPTIONS.map((time) => (
                   <button
-                    key={time}
-                    onClick={() => toggleTime(time)}
+                    key={time.value}
+                    type="button"
+                    onClick={() => setSelectedTime(time.value)}
                     className={`px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${
-                      selectedTimes.includes(time)
+                      selectedTime === time.value
                         ? "bg-[#173F35] text-white shadow-md transform scale-105"
                         : "bg-[#F7F6F1] text-[#6B726D] hover:bg-[#EAE8E1]"
                     }`}
                   >
-                    {time}
+                    {time.label} {time.range}
                   </button>
                 ))}
               </div>
@@ -176,17 +216,18 @@ export default function Home() {
                 메인 타깃 연령대
               </h3>
               <div className="flex flex-wrap gap-3">
-                {["10대", "20대", "30대", "40대", "50대", "60대+"].map((age) => (
+                {AGE_OPTIONS.map((age) => (
                   <button
-                    key={age}
-                    onClick={() => toggleAge(age)}
+                    key={age.value}
+                    type="button"
+                    onClick={() => toggleAge(age.value)}
                     className={`px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${
-                      selectedAges.includes(age)
+                      selectedAges.includes(age.value)
                         ? "bg-[#C99728] text-white shadow-md transform scale-105"
                         : "bg-[#F7F6F1] text-[#6B726D] hover:bg-[#EAE8E1]"
                     }`}
                   >
-                    {age}
+                    {age.label}
                   </button>
                 ))}
               </div>
@@ -195,15 +236,21 @@ export default function Home() {
             {/* Options */}
             <div className="mb-8 flex flex-col sm:flex-row gap-6">
               <label className="flex items-center gap-3 cursor-pointer group">
-                <div className="w-5 h-5 rounded border-2 border-[#D9DED7] group-hover:border-[#C99728] flex items-center justify-center bg-white transition-colors">
-                  <div className="w-3 h-3 bg-[#C99728] rounded-sm"></div>
-                </div>
+                <input
+                  type="checkbox"
+                  checked={useAdjustedScore}
+                  onChange={(event) => setUseAdjustedScore(event.target.checked)}
+                  className="w-5 h-5 rounded border-[#D9DED7] text-[#C99728] focus:ring-[#C99728]"
+                />
                 <span className="text-[#17211D] font-medium">이상치 보정 점수 사용</span>
               </label>
               <label className="flex items-center gap-3 cursor-pointer group">
-                <div className="w-5 h-5 rounded border-2 border-[#D9DED7] group-hover:border-[#C99728] flex items-center justify-center bg-white transition-colors">
-                  <div className="w-3 h-3 bg-[#C99728] rounded-sm"></div>
-                </div>
+                <input
+                  type="checkbox"
+                  checked={stableOnly}
+                  onChange={(event) => setStableOnly(event.target.checked)}
+                  className="w-5 h-5 rounded border-[#D9DED7] text-[#C99728] focus:ring-[#C99728]"
+                />
                 <span className="text-[#17211D] font-medium">안정 추천만 보기</span>
               </label>
             </div>
