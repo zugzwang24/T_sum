@@ -61,7 +61,7 @@ export default function Detail() {
     try {
       const result = await getAreaDetail(id, {
         ...query,
-        ai: true,
+        ai: false,
       });
       setDetail(result);
       setStatus("ready");
@@ -215,13 +215,13 @@ function DetailContent({
 
       <section className="bg-gradient-to-br from-[#173F35] to-[#2F7565] rounded-2xl p-8 mb-8 text-white shadow-md">
         <h2 className="text-xl font-bold text-[#FFF3D8] mb-4 flex items-center gap-2">
-          <Sparkles className="w-6 h-6" /> AI 해설
+          <Sparkles className="w-6 h-6" /> 데이터 기반 요약
         </h2>
         <p className="text-sm leading-7 text-white/90">
-          {detail.aiReason?.text || "AI 해설을 준비 중입니다. 데이터 기반 지표는 아래에서 먼저 확인할 수 있습니다."}
+          {detail.aiReason?.text || "선택한 조건과 상권 지표를 바탕으로 상세 분석을 구성했습니다."}
         </p>
         {detail.aiReason?.error && (
-          <p className="mt-3 text-xs text-[#FFF3D8]">AI 호출 실패: {detail.aiReason.error}</p>
+          <p className="mt-3 text-xs text-[#FFF3D8]">요약 생성 안내: {detail.aiReason.error}</p>
         )}
         <div className="mt-5 flex flex-wrap gap-3">
           <button
